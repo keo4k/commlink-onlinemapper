@@ -2,9 +2,11 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// base: './' damit der Build in jedem Unterordner auf dem Webspace läuft
+// base: '/' – nötig für die Kurz-URLs (/ABCD1234)
 export default defineConfig({
-  base: './',
+  base: '/',
   plugins: [react(), tailwindcss()],
+  // lokal: PHP-API vom Live-Server nutzen
+  server: { proxy: { '/api': { target: 'https://commlink.olekrieger.de', changeOrigin: true } } },
   test: { environment: 'jsdom', globals: true },
 })

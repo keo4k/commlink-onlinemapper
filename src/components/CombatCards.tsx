@@ -133,7 +133,7 @@ export function DefenseCard({ c, tradition }: { c: Character; tradition?: string
 }
 
 /** Spielwerte nach dem Cheat-Sheet: was man am Tisch ständig braucht */
-export function QuickRefCard({ c, tradition, woundMod }: { c: Character; tradition?: string; woundMod: number }) {
+export function QuickRefCard({ c, tradition, woundMod, children }: { c: Character; tradition?: string; woundMod: number; children?: ReactNode }) {
   const a = (id: string) => attr(c, id)
   const armor = armorRating(c.items)
   const ws = weapons(c)
@@ -206,21 +206,27 @@ export function QuickRefCard({ c, tradition, woundMod }: { c: Character; traditi
   }
 
   return (
-    <Card title="Spielwerte" className="md:col-span-2 xl:col-span-1">
+    <Card title="Spielwerte" className="self-start xl:col-span-2">
       {woundMod < 0 && (
         <p className="mb-2 rounded bg-accent/15 px-2 py-1 text-sm text-accent">
           Wundmodifikator {woundMod} auf alle Proben – in den Werten unten noch nicht abgezogen.
         </p>
       )}
-      <dl className="space-y-2 text-sm">
+      <div className="gap-6 text-sm xl:columns-2">
         {rows.map((r) => (
-          <div key={r.label} className="grid grid-cols-[6.5rem_4.5rem_1fr] items-baseline gap-2 border-t border-slate-800/70 pt-2 first:border-0 first:pt-0">
-            <dt className="font-semibold">{r.label}</dt>
-            <dd className="text-right font-mono text-lg whitespace-nowrap text-neon">{r.value}</dd>
-            <dd className="text-xs text-slate-400">{r.text}</dd>
+          <div key={r.label} className="mb-2 grid break-inside-avoid grid-cols-[6.5rem_4.5rem_1fr] items-baseline gap-2 border-b border-slate-800/70 pb-2">
+            <div className="font-semibold">{r.label}</div>
+            <div className="text-right font-mono text-lg whitespace-nowrap text-neon">{r.value}</div>
+            <div className="text-xs text-slate-400">{r.text}</div>
           </div>
         ))}
-      </dl>
+        {children && (
+          <div className="break-inside-avoid">
+            <h3 className="mb-1 font-mono text-[10px] tracking-wider text-slate-500 uppercase">Weitere Werte</h3>
+            {children}
+          </div>
+        )}
+        </div>
       {isMagical(c) && initiateGrade(c) > 0 && (
         <p className="mt-3 font-mono text-[10px] text-slate-500">
           Initiatengrad {initiateGrade(c)} (aus der Anzahl der Metamagien abgeleitet)

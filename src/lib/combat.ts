@@ -222,41 +222,76 @@ export function monitorSize(c: Character): Monitor {
 export const woundModifier = (physical: number, stun: number) =>
   -(Math.floor(physical / 3) + Math.floor(stun / 3))
 
-export interface HealOption {
-  id: string
+export type HealTrack = 'physical' | 'stun'
+
+export interface HealMethod {
+  id: 'natural' | 'firstaid' | 'medkit' | 'streetdoc' | 'spell'
   label: string
-  pool: string
+  /** welche Monitore geheilt werden können */
+  tracks: HealTrack[]
+  /** eigener Würfelpool je Monitor (fehlt, wenn jemand anderes würfelt) */
+  pool?: Partial<Record<HealTrack, string>>
   note: string
-  track: 'physical' | 'stun' | 'both'
+  /** MedKit: Stufe ist einstellbar */
+  rating?: number
 }
 
-export function healOptions(c: Character): HealOption[] {
-  const a = (id: string) => attr(c, id)
-  const opts: HealOption[] = [
-    {
-      id: 'rest-stun', track: 'stun', label: 'Natürliche Heilung (geistig)',
-      pool: String(a('BODY') + a('WILLPOWER')), note: 'KON + WIL · Probe je 1 Stunde Ruhe · Erfolge = Kästchen',
-    },
-    {
-      id: 'rest-phys', track: 'physical', label: 'Natürliche Heilung (körperlich)',
-      pool: String(a('BODY') * 2), note: 'KON × 2 · Probe je 24 Stunden Ruhe · Erfolge = Kästchen',
-    },
-  ]
-  const biotech = skillPool(c, 'biotech')
-  if (biotech) {
-    opts.push({
-      id: 'first-aid', track: 'both', label: 'Erste Hilfe',
-      pool: String(biotech.base), note: `${biotech.formula} · direkt nach der Verwundung · Erfolge = Kästchen`,
-    })
-  }
-  if (c.spells.some((s) => s.ref === 'heal')) {
-    const p = skillPoolWithFocus(c, 'sorcery')
-    if (p) {
-      opts.push({
-        id: 'heal-spell', track: 'physical', label: 'Heilzauber',
-        pool: fmtPool(p), note: `${p.formula} · Erfolge = Kästchen (körperlich)`,
-      })
+/** Stufe eines MedKits im Inventar (falls vorhanden) */
+export function medkitRating(c: Character): number | undefined {
+  let best: number | undefined
+  const visit = (items: Character['items']) => {
+    for (const it of items) {
+      if (/medkit/.test(it.ref) && !/supplies|refill|pouch/.test(it.ref)) best = Math.max(best ?? 0, it.rating ?? it.value ?? 1)
+      visit(it.accessories)
     }
   }
-  return opts
+  visit(c.items)
+  return best
+}
+
+export function healMethods(c: Character): HealMethod[] {
+  const a = (id: string) => attr(c, id)
+  const biotech = skillPool(c, 'biotech')
+  const firstAid = biotech ? String(biotech.base) : undefined
+  const kit = medkitRating(c)
+  const spell = c.spells.some((s) => s.ref === 'heal') ? skillPoolWithFocus(c, 'sorcery') : null
+  return [
+    {
+      id: 'natural',
+      label: 'Natürlich',
+      tracks: ['stun', 'physical'],
+      pool: { stun: String(a('BODY') + a('WILLPOWER')), physical: String(a('BODY') * 2) },
+      note: 'Geistig: KON + WIL, eine Probe je Stunde Ruhe. Körperlich: KON × 2, eine Probe je 24 Stunden Ruhe. Jeder Erfolg heilt 1 Kästchen.',
+    },
+    {
+      id: 'firstaid',
+      label: 'Erste Hilfe',
+      tracks: ['physical', 'stun'],
+      pool: firstAid ? { physical: firstAid, stun: firstAid } : undefined,
+      note: `${biotech ? biotech.formula : 'Biotech + LOG (Charakter hat kein Biotech – Pool des Helfers)'}. Nur kurz nach der Verwundung, einmal pro Verletzung. Jeder Erfolg heilt 1 Kästchen.`,
+    },
+    {
+      id: 'medkit',
+      label: 'MedKit',
+      tracks: ['physical', 'stun'],
+      pool: firstAid ? { physical: firstAid, stun: firstAid } : undefined,
+      rating: kit ?? 3,
+      note: `Erste Hilfe mit MedKit: Biotech + LOG + MedKit-Stufe${kit ? ` (MedKit Stufe ${kit} im Inventar)` : ''}. Jeder Erfolg heilt 1 Kästchen.`,
+    },
+    {
+      id: 'streetdoc',
+      label: 'StreetDoc',
+      tracks: ['physical', 'stun'],
+      note: 'Ärztliche Versorgung (StreetDoc, Klinik, DocWagon): Der Arzt würfelt, trag seine Erfolge ein.',
+    },
+    {
+      id: 'spell',
+      label: 'Heilzauber',
+      tracks: ['physical'],
+      pool: spell ? { physical: fmtPool(spell) } : undefined,
+      note: spell
+        ? `Heilen: ${spell.formula}. Heilt nur körperlichen Schaden, jeder Erfolg 1 Kästchen.`
+        : 'Ein anderer Magier zaubert „Heilen“: trag seine Erfolge ein. Heilt nur körperlichen Schaden.',
+    },
+  ]
 }

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CharacterSheet } from './components/CharacterSheet'
 import { parseCharacter, type Character } from './lib/character'
+import { CODE_RE, loadCharacter, saveCharacter, shareUrl } from './lib/cloud'
+import { patchCharState, readCharState } from './lib/useCharState'
 
 interface Loaded {
   file: string
   xml: string
   character: Character
+  /** Code der Ablage auf dem Server, falls gespeichert/geladen */
+  code?: string
 }
 
 const STORAGE_KEY = 'commlink-online.characters'
@@ -14,7 +18,7 @@ function loadStored(): Loaded[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return []
-    return (JSON.parse(raw) as { file: string; xml: string }[]).flatMap((s) => {
+    return (JSON.parse(raw) as { file: string; xml: string; code?: string }[]).flatMap((s) => {
       try {
         return [{ ...s, character: parseCharacter(s.xml) }]
       } catch {
@@ -32,11 +36,43 @@ export default function App() {
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [dragging, setDragging] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState<{ code: string; name: string; replaced?: boolean }>()
+  const [copied, setCopied] = useState(false)
+
+  /** Charakter hinzufügen bzw. gleichnamigen ersetzen und anzeigen */
+  const upsert = useCallback((added: Loaded[]) => {
+    setChars((prev) => {
+      const next = prev.filter((p) => !added.some((a) => a.character.name === p.character.name))
+      const merged = [...next, ...added]
+      setActive(merged.findIndex((m) => m === added[0]))
+      return merged
+    })
+  }, [])
+
+  // Aufruf über commlink.olekrieger.de/CODE: Charakter vom Server laden
+  useEffect(() => {
+    const m = location.pathname.match(CODE_RE)
+    if (!m) return
+    const code = m[1].toUpperCase()
+    setNotice(`Lade Charakter ${code} …`)
+    loadCharacter(code)
+      .then((r) => {
+        const character = parseCharacter(r.xml)
+        if (r.tradition && !readCharState(character.name).tradition) patchCharState(character.name, { tradition: r.tradition })
+        upsert([{ file: `${code}.xml`, xml: r.xml, character, code }])
+        setNotice(undefined)
+      })
+      .catch((e) => {
+        setNotice(undefined)
+        setError(`Code ${code}: ${e instanceof Error ? e.message : String(e)}`)
+      })
+  }, [upsert])
 
   // Im Browser merken, damit die Charaktere nach dem Neuladen noch da sind
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(chars.map(({ file, xml }) => ({ file, xml }))))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(chars.map(({ file, xml, code }) => ({ file, xml, code }))))
       setNotice(undefined)
     } catch {
       setNotice('Der Browser-Speicher ist voll – die Charaktere sind nach dem Neuladen nicht mehr da.')
@@ -56,15 +92,8 @@ export default function App() {
       }
     }
     if (errors.length) setError(errors.join('\n'))
-    if (!added.length) return
-    setChars((prev) => {
-      // gleicher Charaktername ersetzt die alte Version
-      const next = prev.filter((p) => !added.some((a) => a.character.name === p.character.name))
-      const merged = [...next, ...added]
-      setActive(merged.findIndex((m) => m === added[0]))
-      return merged
-    })
-  }, [])
+    if (added.length) upsert(added)
+  }, [upsert])
 
   const remove = (i: number) => {
     setChars((prev) => prev.filter((_, j) => j !== i))
@@ -72,6 +101,29 @@ export default function App() {
   }
 
   const current = chars[active]
+
+  // URL zeigt den Code des aktiven Charakters (zum Teilen/Lesezeichen)
+  useEffect(() => {
+    const path = current?.code ? `/${current.code}` : '/'
+    if (location.pathname !== path) history.replaceState(null, '', path)
+  }, [current?.code])
+
+  const save = async () => {
+    if (!current) return
+    setSaving(true)
+    setError(undefined)
+    try {
+      const tradition = current.character.tradition ?? readCharState(current.character.name).tradition
+      const r = await saveCharacter(current.xml, tradition, current.code)
+      setChars((prev) => prev.map((p) => (p === current ? { ...p, code: r.code } : p)))
+      setSaved({ code: r.code, name: r.name, replaced: r.replaced })
+      setCopied(false)
+    } catch (e) {
+      setError(`Speichern fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div
@@ -108,6 +160,16 @@ export default function App() {
             <input type="file" accept=".xml" multiple className="hidden" onChange={(e) => e.target.files && addFiles(e.target.files)} />
           </label>
           {current && (
+            <button
+              className="rounded border border-neon/60 bg-neon/10 px-3 py-1 text-sm text-neon hover:bg-neon/20 disabled:opacity-50"
+              onClick={save}
+              disabled={saving}
+              title={current.code ? `Gespeichert unter ${current.code} – erneut speichern aktualisiert den Code` : 'Auf dem Server ablegen und Code erhalten'}
+            >
+              {saving ? 'Speichere…' : current.code ? `Speichern (${current.code})` : 'Speichern'}
+            </button>
+          )}
+          {current && (
             <button className="rounded border border-slate-700 px-3 py-1 text-sm hover:border-neon hover:text-neon" onClick={() => window.print()}>
               Drucken
             </button>
@@ -129,11 +191,42 @@ export default function App() {
             <p className="mt-6 text-sm text-slate-500">
               Unter Windows liegt sie in{' '}
               <code className="text-slate-300">%USERPROFILE%\CommLink6\player\myself\shadowrun6\&lt;ID&gt;\&lt;Name&gt;.xml</code>.
-              Die Datei bleibt in deinem Browser und wird nirgendwohin hochgeladen.
+              Die Datei bleibt in deinem Browser – erst „Speichern“ legt sie auf dem Server ab und gibt dir einen Code
+              (abrufbar unter <code className="text-slate-300">{location.host}/CODE</code>).
             </p>
           </div>
         )}
       </main>
+
+      {saved && (
+        <div className="no-print fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 p-4" onClick={() => setSaved(undefined)}>
+          <div className="w-full max-w-md rounded-xl border border-neon/50 bg-slate-900 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <p className="font-mono text-xs tracking-[0.2em] text-neon uppercase">Gespeichert</p>
+            <p className="mt-2">{saved.name} ist abrufbar unter dem Code</p>
+            <p className="my-3 text-center font-mono text-4xl tracking-[0.25em] text-neon">{saved.code}</p>
+            <div className="flex gap-2">
+              <input readOnly value={shareUrl(saved.code)} className="flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-sm" onFocus={(e) => e.target.select()} />
+              <button
+                className="rounded border border-neon/60 bg-neon/10 px-3 py-1 text-sm text-neon hover:bg-neon/20"
+                onClick={() => navigator.clipboard?.writeText(shareUrl(saved.code)).then(() => setCopied(true))}
+              >
+                {copied ? 'Kopiert ✓' : 'Link kopieren'}
+              </button>
+            </div>
+            {saved.replaced && (
+              <p className="mt-3 text-sm text-amber-300">
+                Der vorherige Code gehört zu einem anderen Browser – deshalb wurde ein neuer Code angelegt.
+              </p>
+            )}
+            <p className="mt-3 text-xs text-slate-400">
+              Wer den Link hat, kann den Charakter ansehen. Erneutes Speichern in diesem Browser aktualisiert denselben Code.
+            </p>
+            <button className="mt-4 w-full rounded border border-slate-700 py-1 text-sm hover:border-neon hover:text-neon" onClick={() => setSaved(undefined)}>
+              Schließen
+            </button>
+          </div>
+        </div>
+      )}
 
       {dragging && (
         <div className="no-print pointer-events-none fixed inset-0 flex items-center justify-center bg-slate-950/80">

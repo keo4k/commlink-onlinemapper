@@ -12,7 +12,7 @@ export interface CharState {
 const EMPTY: CharState = { physical: 0, stun: 0, overflow: 0 }
 const key = (name: string) => `commlink-online.state.${name}`
 
-function read(name: string): CharState {
+export function readCharState(name: string): CharState {
   try {
     return { ...EMPTY, ...JSON.parse(localStorage.getItem(key(name)) ?? '{}') }
   } catch {
@@ -21,8 +21,8 @@ function read(name: string): CharState {
 }
 
 export function useCharState(name: string) {
-  const [state, setState] = useState<CharState>(() => read(name))
-  useEffect(() => setState(read(name)), [name])
+  const [state, setState] = useState<CharState>(() => readCharState(name))
+  useEffect(() => setState(readCharState(name)), [name])
   const update = useCallback(
     (patch: Partial<CharState>) =>
       setState((prev) => {
@@ -37,4 +37,13 @@ export function useCharState(name: string) {
     [name],
   )
   return [state, update] as const
+}
+
+/** Einzelne Werte setzen, ohne Hook (z. B. Tradition aus einem gespeicherten Code) */
+export function patchCharState(name: string, patch: Partial<CharState>) {
+  try {
+    localStorage.setItem(key(name), JSON.stringify({ ...readCharState(name), ...patch }))
+  } catch {
+    /* ignorieren */
+  }
 }

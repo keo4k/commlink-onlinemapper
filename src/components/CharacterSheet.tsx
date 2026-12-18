@@ -164,105 +164,81 @@ export function CharacterSheet({ c }: { c: Character }) {
 
       <ConditionMonitor c={c} state={state} update={update} />
 
-      <Card title="Attribute">
-        <div className="grid grid-cols-4 gap-2">
-          {ATTRIBUTES.filter((a) => (a.id === 'MAGIC' ? hasMagic : a.id === 'RESONANCE' ? hasResonance : true)).map((a) => (
-            <div key={a.id} className="rounded border border-slate-800 bg-slate-950/60 p-2 text-center" title={a.name}>
-              <div className="font-mono text-[10px] text-slate-500">{a.short}</div>
-              <div className="font-mono text-2xl text-slate-100">{attr(c, a.id)}</div>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <div className="flex flex-col gap-4">
+        <Card title="Attribute">
+          <div className="grid grid-cols-4 gap-2">
+            {ATTRIBUTES.filter((a) => (a.id === 'MAGIC' ? hasMagic : a.id === 'RESONANCE' ? hasResonance : true)).map((a) => (
+              <div key={a.id} className="rounded border border-slate-800 bg-slate-950/60 p-2 text-center" title={a.name}>
+                <div className="font-mono text-[10px] text-slate-500">{a.short}</div>
+                <div className="font-mono text-2xl text-slate-100">{attr(c, a.id)}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="Fertigkeiten">
+          <table className="w-full text-sm">
+            <thead>
+              <tr><Th>Fertigkeit</Th><Th className="text-right">Stufe</Th><Th className="text-right">Attr.</Th><Th className="text-right">Pool</Th></tr>
+            </thead>
+            <tbody>
+              {[...active]
+                .sort((x, y) => nameOf('skill', x.ref).localeCompare(nameOf('skill', y.ref), 'de'))
+                .map((s, i) => {
+                  const a = lookup('skill', s.ref)?.a?.attr
+                  const pool = skillPoolWithFocus(c, s.ref)
+                  return (
+                    <tr key={i} className="border-t border-slate-800/70">
+                      <td className="py-1">
+                        <Name prefix="skill" r={s} />
+                        {s.specs.length > 0 && (
+                          <div className="text-xs text-slate-400">
+                            Spez.: {s.specs.map((sp) => nameOf(`skill.${s.ref}.skillspec`, sp)).join(', ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="text-right font-mono">{s.value}</td>
+                      <td className="text-right font-mono text-slate-400">{a ? attrShort(a) : ''}</td>
+                      <td className="text-right font-mono text-neon" title={pool?.formula}>{pool ? fmtPool(pool) : ''}</td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+          </table>
+          {knowledge.length > 0 && (
+            <>
+              <h3 className="mt-4 mb-1 font-mono text-[10px] tracking-wider text-slate-500 uppercase">Wissen &amp; Sprachen</h3>
+              <ul className="space-y-1 text-sm">
+                {knowledge.map((s, i) => (
+                  <li key={i} className="flex justify-between">
+                    <span>
+                      {s.choices.join(', ') || nameOf('skill', s.ref)}
+                      <span className="ml-2 text-xs text-slate-500">{nameOf('skill', s.ref)}</span>
+                    </span>
+                    <span className="font-mono">{s.ref === 'language' && s.choices.some((x) => /mutter|native/i.test(x)) ? 'M' : s.value}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+      </div>
 
-      <QuickRefCard c={c} tradition={tradition} woundMod={woundMod} />
-
-      <Card title="Weitere Werte">
-        <ul className="space-y-1 text-sm">
-          {derivedValues(c).map((d) => (
-            <li key={d.label} className="flex justify-between gap-2" title={d.hint}>
-              <span>
-                {d.label}
-                {d.hint && <span className="ml-2 font-mono text-[10px] text-slate-500">{d.hint}</span>}
-              </span>
-              <span className="font-mono whitespace-nowrap text-slate-100">{d.value}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <QuickRefCard c={c} tradition={tradition} woundMod={woundMod}>
+          <ul className="space-y-1 text-sm">
+            {derivedValues(c).map((d) => (
+              <li key={d.label} className="flex justify-between gap-2" title={d.hint}>
+                <span>
+                  {d.label}
+                  {d.hint && <span className="ml-2 font-mono text-[10px] text-slate-500">{d.hint}</span>}
+                </span>
+                <span className="font-mono whitespace-nowrap text-slate-100">{d.value}</span>
+              </li>
+            ))}
+          </ul>
+      </QuickRefCard>
 
       <CombatCard c={c} tradition={tradition} />
       <DefenseCard c={c} tradition={tradition} />
-
-      <Card title="Fertigkeiten">
-        <table className="w-full text-sm">
-          <thead>
-            <tr><Th>Fertigkeit</Th><Th className="text-right">Stufe</Th><Th className="text-right">Attr.</Th><Th className="text-right">Pool</Th></tr>
-          </thead>
-          <tbody>
-            {[...active]
-              .sort((x, y) => nameOf('skill', x.ref).localeCompare(nameOf('skill', y.ref), 'de'))
-              .map((s, i) => {
-                const a = lookup('skill', s.ref)?.a?.attr
-                const pool = skillPoolWithFocus(c, s.ref)
-                return (
-                  <tr key={i} className="border-t border-slate-800/70">
-                    <td className="py-1">
-                      <Name prefix="skill" r={s} />
-                      {s.specs.length > 0 && (
-                        <div className="text-xs text-slate-400">
-                          Spez.: {s.specs.map((sp) => nameOf(`skill.${s.ref}.skillspec`, sp)).join(', ')}
-                        </div>
-                      )}
-                    </td>
-                    <td className="text-right font-mono">{s.value}</td>
-                    <td className="text-right font-mono text-slate-400">{a ? attrShort(a) : ''}</td>
-                    <td className="text-right font-mono text-neon" title={pool?.formula}>{pool ? fmtPool(pool) : ''}</td>
-                  </tr>
-                )
-              })}
-          </tbody>
-        </table>
-        {knowledge.length > 0 && (
-          <>
-            <h3 className="mt-4 mb-1 font-mono text-[10px] tracking-wider text-slate-500 uppercase">Wissen &amp; Sprachen</h3>
-            <ul className="space-y-1 text-sm">
-              {knowledge.map((s, i) => (
-                <li key={i} className="flex justify-between">
-                  <span>
-                    {s.choices.join(', ') || nameOf('skill', s.ref)}
-                    <span className="ml-2 text-xs text-slate-500">{nameOf('skill', s.ref)}</span>
-                  </span>
-                  <span className="font-mono">{s.ref === 'language' && s.choices.some((x) => /mutter|native/i.test(x)) ? 'M' : s.value}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
-
-      <Card title="Gaben & Handicaps">
-        {c.qualities.length ? (
-          <ul className="space-y-1 text-sm">
-            {c.qualities.map((q, i) => {
-              const e = lookup('quality', q.ref)
-              const negative = e?.a?.pos === 'false'
-              return (
-                <li key={i} className="flex items-baseline justify-between gap-2">
-                  <span className={negative ? 'text-accent' : ''}>
-                    <Name prefix="quality" r={q} />
-                    {q.value !== undefined && <span className="font-mono text-slate-400"> {q.value}</span>}
-                    <Source prefix="quality" refId={q.ref} />
-                  </span>
-                  <span className="font-mono text-[10px] text-slate-500">{negative ? 'Handicap' : 'Gabe'}</span>
-                </li>
-              )
-            })}
-          </ul>
-        ) : (
-          <Empty />
-        )}
-      </Card>
 
       {(hasMagic || c.spells.length > 0) && (
         <Card title="Zauber" className="md:col-span-2">
@@ -441,6 +417,29 @@ export function CharacterSheet({ c }: { c: Character }) {
           </ul>
         </Card>
       ))}
+
+      <Card title="Gaben & Handicaps" className="md:col-span-2 xl:col-span-3">
+        {c.qualities.length ? (
+          <ul className="space-y-1 text-sm">
+            {c.qualities.map((q, i) => {
+              const e = lookup('quality', q.ref)
+              const negative = e?.a?.pos === 'false'
+              return (
+                <li key={i} className="flex items-baseline justify-between gap-2">
+                  <span className={negative ? 'text-accent' : ''}>
+                    <Name prefix="quality" r={q} />
+                    {q.value !== undefined && <span className="font-mono text-slate-400"> {q.value}</span>}
+                    <Source prefix="quality" refId={q.ref} />
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">{negative ? 'Handicap' : 'Gabe'}</span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <Empty />
+        )}
+      </Card>
 
       {c.notes && (
         <Card title="Notizen" className="md:col-span-2 xl:col-span-3">
