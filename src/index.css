@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --color-neon: #22d3ee;
+  --color-neon-dim: #0e7490;
+  --color-accent: #f472b6;
+}
+
+html { background: #0b0f14; color: #e2e8f0; }
+body { min-height: 100vh; }
+
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .no-print { display: none !important; }
+  .card { break-inside: avoid; border-color: #999 !important; background: #fff !important; box-shadow: none !important; }
+  .card * { color: #000 !important; }
+}
