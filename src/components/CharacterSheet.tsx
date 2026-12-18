@@ -2,6 +2,12 @@ import type { ReactNode } from 'react'
 import type { Character, ItemValue, Ref } from '../lib/character'
 import { bookName, lookup, nameOf, sourceOf } from '../lib/catalog'
 import { ATTRIBUTES, HISTORY_PREFIX, attr, attrShort, choiceLabel, derivedValues, label, totalRewards } from '../lib/rules'
+import { fmtPool, initiateGrade, monitorSize, skillPoolWithFocus, usesSpells, woundModifier } from '../lib/combat'
+import { useCharState } from '../lib/useCharState'
+import { ConditionMonitor } from './ConditionMonitor'
+import { CombatCard, DefenseCard, QuickRefCard, TraditionSelect } from './CombatCards'
+
+const SPELL_ORDER = ['COMBAT', 'DETECTION', 'HEALTH', 'ILLUSION', 'MANIPULATION']
 
 const nf = new Intl.NumberFormat('de-DE')
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('de-DE') : '')
@@ -94,6 +100,19 @@ function ItemRow({ it, depth = 0 }: { it: ItemValue; depth?: number }) {
 
 export function CharacterSheet({ c }: { c: Character }) {
   const rewards = totalRewards(c)
+  const [state, update] = useCharState(c.name)
+  const tradition = c.tradition ?? state.tradition
+  const size = monitorSize(c)
+  const woundMod = woundModifier(Math.min(state.physical, size.physical), Math.min(state.stun, size.stun))
+  const spellGroups = SPELL_ORDER.concat(['']).map((cat) => ({
+    cat,
+    spells: c.spells
+      .filter((s) => {
+        const sc = lookup('spell', s.ref)?.a?.cat ?? ''
+        return cat ? sc === cat : !SPELL_ORDER.includes(sc)
+      })
+      .sort((x, y) => nameOf('spell', x.ref).localeCompare(nameOf('spell', y.ref), 'de')),
+  })).filter((g) => g.spells.length)
   const hasMagic = attr(c, 'MAGIC') > 0
   const hasResonance = attr(c, 'RESONANCE') > 0
   const knowledge = c.skills.filter((s) => s.ref === 'knowledge' || s.ref === 'language')
@@ -122,17 +141,28 @@ export function CharacterSheet({ c }: { c: Character }) {
               .filter(Boolean)
               .join(' · ')}
             {c.tradition && <span className="text-slate-400"> · Tradition: {nameOf('tradition', c.tradition)}</span>}
+            {!c.tradition && usesSpells(c) && (
+              <span className="ml-2 inline-flex items-center gap-2 text-sm text-slate-400">
+                Tradition: <TraditionSelect value={state.tradition} onChange={(t) => update({ tradition: t })} />
+                {state.tradition && <span className="hidden print:inline">{nameOf('tradition', state.tradition)}</span>}
+              </span>
+            )}
           </p>
           {look.length > 0 && <p className="mt-1 text-sm text-slate-400">{look.join(' · ')}</p>}
           <div className="mt-4 flex flex-wrap gap-6 font-mono">
+            <Stat label="Edge" value={String(attr(c, 'EDGE'))} />
             <Stat label="Karma frei" value={nf.format(c.karmaFree)} />
-            <Stat label="Karma erhalten" value={nf.format(rewards.karma)} />
+            <Stat label="Gesamt-Karma" value={nf.format(c.karmaFree + c.karmaInvested)} />
+            <Stat label="Ruf" value={String(c.reputation)} />
+            {initiateGrade(c) > 0 && <Stat label="Initiatengrad" value={String(initiateGrade(c))} />}
             <Stat label="Nuyen" value={`${nf.format(c.nuyen)} ¥`} />
             {c.charGen && <Stat label="Erschaffung" value={label('charGen', c.charGen)} />}
             <Stat label="Modus" value={c.career ? 'Karriere' : 'Erschaffung'} />
           </div>
         </div>
       </section>
+
+      <ConditionMonitor c={c} state={state} update={update} />
 
       <Card title="Attribute">
         <div className="grid grid-cols-4 gap-2">
@@ -145,7 +175,9 @@ export function CharacterSheet({ c }: { c: Character }) {
         </div>
       </Card>
 
-      <Card title="Abgeleitete Werte">
+      <QuickRefCard c={c} tradition={tradition} woundMod={woundMod} />
+
+      <Card title="Weitere Werte">
         <ul className="space-y-1 text-sm">
           {derivedValues(c).map((d) => (
             <li key={d.label} className="flex justify-between gap-2" title={d.hint}>
@@ -153,11 +185,14 @@ export function CharacterSheet({ c }: { c: Character }) {
                 {d.label}
                 {d.hint && <span className="ml-2 font-mono text-[10px] text-slate-500">{d.hint}</span>}
               </span>
-              <span className="font-mono text-slate-100">{d.value}</span>
+              <span className="font-mono whitespace-nowrap text-slate-100">{d.value}</span>
             </li>
           ))}
         </ul>
       </Card>
+
+      <CombatCard c={c} tradition={tradition} />
+      <DefenseCard c={c} tradition={tradition} />
 
       <Card title="Fertigkeiten">
         <table className="w-full text-sm">
@@ -169,6 +204,7 @@ export function CharacterSheet({ c }: { c: Character }) {
               .sort((x, y) => nameOf('skill', x.ref).localeCompare(nameOf('skill', y.ref), 'de'))
               .map((s, i) => {
                 const a = lookup('skill', s.ref)?.a?.attr
+                const pool = skillPoolWithFocus(c, s.ref)
                 return (
                   <tr key={i} className="border-t border-slate-800/70">
                     <td className="py-1">
@@ -181,7 +217,7 @@ export function CharacterSheet({ c }: { c: Character }) {
                     </td>
                     <td className="text-right font-mono">{s.value}</td>
                     <td className="text-right font-mono text-slate-400">{a ? attrShort(a) : ''}</td>
-                    <td className="text-right font-mono text-neon">{a ? (s.value ?? 0) + attr(c, a) : ''}</td>
+                    <td className="text-right font-mono text-neon" title={pool?.formula}>{pool ? fmtPool(pool) : ''}</td>
                   </tr>
                 )
               })}
@@ -234,30 +270,34 @@ export function CharacterSheet({ c }: { c: Character }) {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr><Th>Zauber</Th><Th>Kategorie</Th><Th>Typ</Th><Th>RW</Th><Th>Dauer</Th><Th>Schaden</Th><Th className="text-right">Entzug</Th></tr>
+                  <tr><Th>Zauber</Th><Th>Typ</Th><Th>RW</Th><Th>Dauer</Th><Th>Schaden</Th><Th className="text-right">Entzug</Th><Th className="text-right">Regelwerk</Th></tr>
                 </thead>
-                <tbody>
-                  {c.spells.map((s, i) => {
-                    const a = lookup('spell', s.ref)?.a ?? {}
-                    return (
-                      <tr key={i} className="border-t border-slate-800/70">
-                        <td className="py-1">
-                          <Name prefix="spell" r={s} />
-                          <Source prefix="spell" refId={s.ref} />
-                        </td>
-                        <td className="text-slate-400">{label('spellCat', a.cat)}</td>
-                        <td className="font-mono">{label('spellType', a.type)}</td>
-                        <td className="font-mono">{label('spellRange', a.range)}</td>
-                        <td className="font-mono">{label('spellDur', a.dur)}</td>
-                        <td className="font-mono">{label('dmg', a.dmg)}</td>
-                        <td className="text-right font-mono text-neon">{a.drain}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
+                {spellGroups.map((g) => (
+                  <tbody key={g.cat}>
+                    <tr>
+                      <td colSpan={7} className="pt-3 pb-1 font-mono text-[11px] tracking-wider text-accent uppercase">
+                        {g.cat ? label('spellCat', g.cat) : 'Sonstige'}
+                      </td>
+                    </tr>
+                    {g.spells.map((s, i) => {
+                      const a = lookup('spell', s.ref)?.a ?? {}
+                      return (
+                        <tr key={i} className="border-t border-slate-800/70">
+                          <td className="py-1"><Name prefix="spell" r={s} /></td>
+                          <td className="font-mono">{label('spellType', a.type)}</td>
+                          <td className="font-mono">{label('spellRange', a.range)}</td>
+                          <td className="font-mono">{label('spellDur', a.dur)}</td>
+                          <td className="font-mono">{label('dmg', a.dmg)}</td>
+                          <td className="text-right font-mono text-neon">{a.drain}</td>
+                          <td className="text-right font-mono text-xs text-slate-400" title={bookName('spell', s.ref)}>{sourceOf('spell', s.ref)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                ))}
               </table>
               <p className="mt-2 font-mono text-[10px] text-slate-500">
-                RW: BF = Blickfeld, B = Berührung, S = Selbst, (F) = Flächenwirkung · Dauer: S = sofort, A = aufrechterhalten, P = permanent · Schaden: K = körperlich, G = geistig
+                Typ: M = Mana, P = physisch · RW: BF = Blickfeld, B = Berührung, S = Selbst, (F) = Flächenwirkung · Dauer: S = sofort, A = aufrechterhalten, P = permanent, L = limitiert · Schaden: K = körperlich, G = geistig
               </p>
             </div>
           ) : (

@@ -64,31 +64,18 @@ export function essence(items: ItemValue[]): number {
   return Math.round((6 - loss) * 100) / 100
 }
 
+/** Weitere abgeleitete Werte (Kampfwerte stehen in combat.ts) */
 export function derivedValues(c: Character): Derived[] {
   const a = (id: string) => attr(c, id)
-  const armor = armorRating(c.items)
-  const out: Derived[] = [
-    { label: 'Initiative', value: `${a('REACTION') + a('INTUITION')} + 1W6`, hint: 'REA + INT' },
-  ]
-  if (a('MAGIC') > 0) {
-    out.push({ label: 'Astrale Initiative', value: `${a('INTUITION') * 2} + 2W6`, hint: 'INT × 2' })
-  }
-  out.push(
-    { label: 'Körperl. Zustandsmonitor', value: String(8 + Math.ceil(a('BODY') / 2)), hint: '8 + KON/2' },
-    { label: 'Geistiger Zustandsmonitor', value: String(8 + Math.ceil(a('WILLPOWER') / 2)), hint: '8 + WIL/2' },
-    {
-      label: 'Verteidigungswert',
-      value: String(a('BODY') + armor.total),
-      hint: `KON ${a('BODY')}${armor.parts.length ? ' + ' + armor.parts.join(', ') : ''}`,
-    },
-    { label: 'Verteidigungsprobe', value: String(a('REACTION') + a('INTUITION')), hint: 'REA + INT' },
+  return [
     { label: 'Selbstbeherrschung', value: String(a('WILLPOWER') + a('CHARISMA')), hint: 'WIL + CHA' },
     { label: 'Menschenkenntnis', value: String(a('WILLPOWER') + a('INTUITION')), hint: 'WIL + INT' },
     { label: 'Erinnerungsvermögen', value: String(a('LOGIC') + a('INTUITION')), hint: 'LOG + INT' },
     { label: 'Heben/Tragen', value: String(a('BODY') + a('WILLPOWER')), hint: 'KON + WIL' },
+    { label: 'Bewegung (Boden)', value: '10 / 15 / +1', hint: 'Gehen / Laufen / Sprinten je Erfolg' },
+    { label: 'Bewegung (Wasser)', value: '3 / 3 / +1' },
     { label: 'Essenz', value: essence(c.items).toFixed(2).replace('.', ','), hint: '6 − Implantate (ohne Grad)' },
-  )
-  return out
+  ]
 }
 
 export function totalRewards(c: Character) {

@@ -58,6 +58,8 @@ export interface Character {
   karmaFree: number
   karmaInvested: number
   nuyen: number
+  /** Ruf: Summe der REPUTATION-Änderungen aus den Belohnungen */
+  reputation: number
   charGen?: string
   look: { age?: string; size?: string; weight?: string; hair?: string; eyes?: string; skin?: string }
   notes?: string
@@ -199,6 +201,10 @@ export function parseCharacter(xml: string): Character {
     karmaFree: num(root.getAttribute('karmaF')),
     karmaInvested: num(root.getAttribute('karmaI')),
     nuyen: num(root.getAttribute('nuyen')),
+    reputation: Array.from(root.querySelectorAll('rewards valmod[ref="REPUTATION"]')).reduce(
+      (s, v) => s + num(v.getAttribute('value')),
+      0,
+    ),
     charGen: text(root, 'charGenUsed'),
     look: {
       age: text(root, 'age'),

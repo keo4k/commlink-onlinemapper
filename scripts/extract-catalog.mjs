@@ -35,12 +35,13 @@ const KEEP_ATTRS = {
   item: ['type', 'subtype', 'avail', 'price', 'ess'],
   spell: ['cat', 'range', 'type', 'dur', 'drain', 'dmg'],
   quality: ['karma', 'pos', 'type'],
-  skill: ['attr', 'type'],
+  skill: ['attr', 'type', 'untr'],
   adeptpower: ['cost', 'lvl'],
   complexform: ['fading', 'dur'],
   focus: ['karma'],
   metaecho: ['type'],
   ritual: ['threshold'],
+  tradition: ['drain1', 'drain2'],
 }
 
 // ---------- Java-.properties parsen ----------
@@ -140,6 +141,15 @@ function walk(node, tag) {
       const armor = node.armor?.[0]
       if (armor?.rating !== undefined) a.armor = armor.rating
       if (armor?.social !== undefined) a.social = armor.social
+      // Waffenwerte (auch Implantat-Waffen über <alternate mode="WEAPON">)
+      const weapon = node.weapon?.[0] ?? node.alternate?.find?.((x) => x.mode === 'WEAPON')?.weapon?.[0]
+      if (weapon?.dmg !== undefined) {
+        a.dmg = weapon.dmg
+        if (weapon.attack !== undefined) a.attack = weapon.attack
+        if (weapon.skill !== undefined) a.skill = weapon.skill
+        if (weapon.mode !== undefined) a.mode = weapon.mode
+        if (weapon.ammo !== undefined) a.ammo = weapon.ammo
+      }
       const ess = node.attrdef?.find?.((d) => d.id === 'ESSENCECOST')
       if (ess?.value !== undefined && a.ess === undefined) a.ess = ess.value
       if (!Object.keys(a).length) delete e.a

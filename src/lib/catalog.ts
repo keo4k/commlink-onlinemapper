@@ -53,3 +53,11 @@ export function prettify(id: string): string {
   const s = id.replace(/[_-]+/g, ' ').trim()
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
+
+/** Alle Einträge eines Typs, z. B. alle Traditionen */
+export function listByPrefix(prefix: string): { ref: string; entry: CatalogEntry }[] {
+  const p = prefix + '.'
+  return Object.entries(catalog.entries)
+    .filter(([k]) => k.startsWith(p) && !k.slice(p.length).includes('.'))
+    .map(([k, entry]) => ({ ref: k.slice(p.length), entry }))
+}
