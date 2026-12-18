@@ -164,7 +164,7 @@ export default function App() {
               className="rounded border border-neon/60 bg-neon/10 px-3 py-1 text-sm text-neon hover:bg-neon/20 disabled:opacity-50"
               onClick={save}
               disabled={saving}
-              title={current.code ? `Gespeichert unter ${current.code} – erneut speichern aktualisiert den Code` : 'Auf dem Server ablegen und Code erhalten'}
+              title={current.code ? `Gespeichert unter ${current.code} – erneut speichern überschreibt diesen Code` : 'Auf dem Server ablegen und Code erhalten'}
             >
               {saving ? 'Speichere…' : current.code ? `Speichern (${current.code})` : 'Speichern'}
             </button>
@@ -215,11 +215,11 @@ export default function App() {
             </div>
             {saved.replaced && (
               <p className="mt-3 text-sm text-amber-300">
-                Der vorherige Code gehört zu einem anderen Browser – deshalb wurde ein neuer Code angelegt.
+                Unter dem bisherigen Code war ein anderer Charakter gespeichert – deshalb gibt es einen neuen Code.
               </p>
             )}
             <p className="mt-3 text-xs text-slate-400">
-              Wer den Link hat, kann den Charakter ansehen. Erneutes Speichern in diesem Browser aktualisiert denselben Code.
+              Wer den Link hat, kann den Charakter ansehen und erneut speichern – der Code bleibt gleich. Der Server hebt die letzten 10 Versionen auf.
             </p>
             <button className="mt-4 w-full rounded border border-slate-700 py-1 text-sm hover:border-neon hover:text-neon" onClick={() => setSaved(undefined)}>
               Schließen

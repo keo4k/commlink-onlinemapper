@@ -1,6 +1,7 @@
 <?php
-// POST {xml, tradition?, code?, key?} -> {code, key}
-// Ohne code: neuer Eintrag. Mit code + key: bestehenden Eintrag aktualisieren.
+// POST {xml, tradition?, code?} -> {code, name}
+// Ohne code: neuer Eintrag. Mit code: bestehenden Eintrag überschreiben – nur mit einem
+// Charakter gleichen Namens (sonst 409). Die letzten VERSIONS_KEPT Stände werden aufbewahrt.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
@@ -32,24 +33,24 @@ if ($tradition !== null && !(is_string($tradition) && preg_match('/^[a-z0-9_\-]{
 
 $dir = data_dir();
 $code = is_string($body['code'] ?? null) ? strtoupper($body['code']) : null;
-$key = is_string($body['key'] ?? null) ? $body['key'] : null;
+rate_limit();
 
 if ($code !== null) {
-    // Aktualisieren: nur mit passendem Schlüssel
+    // Überschreiben: Code muss existieren und denselben Charakter enthalten
     if (!valid_code($code) || !is_file("$dir/$code.json")) {
         fail(404, 'Code nicht gefunden.');
     }
     $meta = json_decode((string) file_get_contents("$dir/$code.json"), true) ?: [];
-    if (!$key || !hash_equals((string) ($meta['keyHash'] ?? ''), hash('sha256', $key))) {
-        fail(403, 'Dieser Charakter wurde in einem anderen Browser gespeichert und kann hier nicht überschrieben werden.');
+    $same = mb_strtolower(trim((string) ($meta['name'] ?? ''))) === mb_strtolower(mb_substr($name, 0, 100));
+    if (!$same) {
+        fail(409, 'Unter diesem Code ist ein anderer Charakter gespeichert.');
     }
+    keep_version($dir, $code);
 } else {
-    rate_limit();
     do {
         $code = new_code();
     } while (is_file("$dir/$code.json"));
-    $key = bin2hex(random_bytes(16));
-    $meta = ['keyHash' => hash('sha256', $key), 'created' => date('c')];
+    $meta = ['created' => date('c')];
 }
 
 $meta['name'] = mb_substr($name, 0, 100);
@@ -61,4 +62,4 @@ if (file_put_contents("$dir/$code.xml.gz", gzencode($xml, 9), LOCK_EX) === false
     fail(500, 'Speichern auf dem Server fehlgeschlagen.');
 }
 
-echo json_encode(['code' => $code, 'key' => $key, 'name' => $meta['name']], JSON_UNESCAPED_UNICODE);
+echo json_encode(['code' => $code, 'name' => $meta['name']], JSON_UNESCAPED_UNICODE);

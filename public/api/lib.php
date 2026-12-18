@@ -7,6 +7,7 @@ const MAX_BYTES = 8 * 1024 * 1024;           // max. Größe einer Charakterdate
 const SAVES_PER_HOUR = 30;                   // pro IP
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // ohne 0/O, 1/I
 const CODE_LENGTH = 8;
+const VERSIONS_KEPT = 10;                    // ältere Stände je Code
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -62,4 +63,22 @@ function rate_limit(): void {
     }
     $hits[] = $now;
     file_put_contents($file, json_encode($hits), LOCK_EX);
+}
+
+/** Aktuellen Stand nach data/versions/<CODE>/ sichern, nur die letzten VERSIONS_KEPT behalten */
+function keep_version(string $dir, string $code): void {
+    $current = "$dir/$code.xml.gz";
+    if (!is_file($current)) {
+        return;
+    }
+    $vdir = "$dir/versions/$code";
+    if (!is_dir($vdir)) {
+        mkdir($vdir, 0750, true);
+    }
+    copy($current, $vdir . '/' . date('Ymd-His') . '-' . bin2hex(random_bytes(2)) . '.xml.gz');
+    $files = glob("$vdir/*.xml.gz") ?: [];
+    sort($files);
+    foreach (array_slice($files, 0, max(0, count($files) - VERSIONS_KEPT)) as $old) {
+        unlink($old);
+    }
 }

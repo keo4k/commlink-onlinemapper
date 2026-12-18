@@ -1,26 +1,7 @@
-// Ablage auf dem Webspace: Charakter speichern -> 8-stelliger Code, Abruf über /CODE
-export interface SaveResult { code: string; key: string; name: string }
+// Ablage auf dem Webspace: Charakter speichern -> 8-stelliger Code, Abruf über /CODE.
+// Wer den Code kennt, kann denselben Charakter überschreiben (Server hebt 10 Versionen auf).
+export interface SaveResult { code: string; name: string }
 export interface LoadResult { code: string; name: string; tradition: string | null; updated: string | null; xml: string }
-
-const KEYS = 'commlink-online.keys'
-
-/** Bearbeitungsschlüssel je Code (nur in dem Browser, der gespeichert hat) */
-export function keyFor(code: string): string | undefined {
-  try {
-    return (JSON.parse(localStorage.getItem(KEYS) ?? '{}') as Record<string, string>)[code]
-  } catch {
-    return undefined
-  }
-}
-function rememberKey(code: string, key: string) {
-  try {
-    const all = JSON.parse(localStorage.getItem(KEYS) ?? '{}') as Record<string, string>
-    all[code] = key
-    localStorage.setItem(KEYS, JSON.stringify(all))
-  } catch {
-    /* ohne Schlüssel kann später nur ein neuer Code angelegt werden */
-  }
-}
 
 export class CloudError extends Error {
   constructor(message: string, public status: number) {
@@ -40,29 +21,23 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
+/** Speichert unter dem bisherigen Code; enthält der einen anderen Charakter (oder existiert nicht mehr), gibt es einen neuen */
 export async function saveCharacter(xml: string, tradition: string | undefined, code?: string): Promise<SaveResult & { replaced?: boolean }> {
-  const key = code ? keyFor(code) : undefined
   const send = (body: object) =>
     call<SaveResult>('/api/save.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-  let result: SaveResult & { replaced?: boolean }
-  if (code && key) {
-    try {
-      result = await send({ xml, tradition, code, key })
-    } catch (e) {
-      // Code gehört einem anderen Browser oder existiert nicht mehr -> neuen Code anlegen
-      if (e instanceof CloudError && (e.status === 403 || e.status === 404)) {
-        result = { ...(await send({ xml, tradition })), replaced: true }
-      } else throw e
+  if (!code) return send({ xml, tradition })
+  try {
+    return await send({ xml, tradition, code })
+  } catch (e) {
+    if (e instanceof CloudError && (e.status === 409 || e.status === 404)) {
+      return { ...(await send({ xml, tradition })), replaced: true }
     }
-  } else {
-    result = { ...(await send({ xml, tradition })), replaced: Boolean(code) }
+    throw e
   }
-  rememberKey(result.code, result.key)
-  return result
 }
 
 export function loadCharacter(code: string): Promise<LoadResult> {

@@ -20,8 +20,8 @@ npm run deploy     # baut und lädt dist/ per FTPS hoch (Zugangsdaten in ftp.txt
 
 „Speichern“ legt den Charakter über `public/api/save.php` auf dem Webspace ab (gzip, Ordner
 `data/`, von außen gesperrt) und liefert einen 8-stelligen Code; Abruf über `/<CODE>`
-(Rewrite in `public/.htaccess`, Laden über `api/load.php`). Erneutes Speichern aktualisiert den
-Code nur in dem Browser, der ihn angelegt hat (Bearbeitungsschlüssel in `localStorage`).
+(Rewrite in `public/.htaccess`, Laden über `api/load.php`). Wer den Code kennt, kann denselben Charakter (gleicher Name)
+überschreiben; die letzten 10 Stände liegen in `data/versions/<CODE>/`.
 Lokal (`npm run dev`) wird `/api` an den Live-Server weitergeleitet.
 
 ## Namenskatalog aktualisieren
